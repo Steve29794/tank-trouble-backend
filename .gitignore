@@ -1,0 +1,38 @@
+# 依赖包
+node_modules
+.pnp
+.pnp.js
+
+# 编译输出
+dist
+build
+
+# tsx / typescript
+*.tsbuildinfo
+
+# 日志
+logs
+*.log
+npm-debug.log*
+
+# 环境变量（重要！不要提交密钥、JWT密钥、数据库密码）
+.env
+.env.local
+.env.*.local
+
+# 编辑器缓存
+.idea
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# 临时文件
+tmp
+temp
+.data
