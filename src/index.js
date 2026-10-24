@@ -3,11 +3,12 @@ import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
 import websocket from "@fastify/websocket";
 import bcrypt from "bcryptjs";
+import "dotenv/config";
 import { loadUsers, safeUser, tokenFor, registerUser, authenticateUser, findUser } from "./auth.js";
 import { addPlayer, attachSocket, createRoom, publicRoom, rooms } from "./rooms.js";
 
 const app = Fastify({ logger: true });
-const PORT = Number(process.env.PORT || 33300);
+const PORT = Number(process.env.PORT || 3000);
 const JWT_SECRET = process.env.JWT_SECRET || "tank-trouble-development-secret";
 
 // 所有需要登录的 HTTP 路由都通过这里验证 JWT。
