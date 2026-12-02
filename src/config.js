@@ -7,7 +7,9 @@ export const GAME = {
   projectileMaxPerPlayer: 5,
   projectileStep: 0.02,
   projectileRadius: 0.045,
+  // 道具属性
   gatlingCooldown: 0.1,
+  gatlingAmount: 25,
   normalCooldown: 0.28,
   fragmentBombFuse: 2.2,
   fragmentCount: 24,
@@ -24,11 +26,8 @@ export const GAME = {
   laserVisibleTime: 0.12,
   trapThrowTime: 0.36,
   trapVisibleTime: 0.72,
-  // 坦克轮廓尺寸，单位为地图格；方向沿车身中心线和炮管方向。
-  tankBodyLength: 0.36,
-  tankBodyWidth: 0.26,
-  barrelLength: 0.24,
-  barrelWidth: 0.07,
+  // 坦克统一圆形碰撞半径，单位为地图格；碰墙和受弹命中共用。
+  tankRadius: 0.18,
   // 迷宫墙线的半厚度，碰撞按墙线两侧各扩展此数值计算。
   wallHalfThickness: 0.045,
 };

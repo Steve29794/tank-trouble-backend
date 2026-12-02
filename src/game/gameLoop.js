@@ -60,12 +60,25 @@ export function runGameTick(room, deps) {
       const hitRadius = deps.projectileRadius(bullet);
       if (deps.projectilePositionFree(room, nextX, bullet.y, hitRadius)) bullet.x = nextX;
       else {
+        // 碎片炸弹与地雷共用 shard，碎片首次碰墙就消失。
+        if (bullet.kind === "shard") {
+          room.bullets.delete(id);
+          deps.onProjectileRemoved(room, bullet);
+          removed = true;
+          break;
+        }
         bullet.vx *= -1;
         bullet.bounces++;
       }
       const nextY = bullet.y + bullet.vy * stepDt;
       if (deps.projectilePositionFree(room, bullet.x, nextY, hitRadius)) bullet.y = nextY;
       else {
+        if (bullet.kind === "shard") {
+          room.bullets.delete(id);
+          deps.onProjectileRemoved(room, bullet);
+          removed = true;
+          break;
+        }
         bullet.vy *= -1;
         bullet.bounces++;
       }

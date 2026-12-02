@@ -2,7 +2,7 @@ import { GAME } from "../../config.js";
 
 export function pickup(player) {
   player.weapon = "gatling";
-  player.weaponAmmo = 80;
+  player.weaponAmmo = GAME.gatlingAmount;
 }
 
 export function fire({ room, player, launch }) {
