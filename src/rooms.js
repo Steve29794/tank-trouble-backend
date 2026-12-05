@@ -64,6 +64,7 @@ export function publicRoom(room) {
     status: room.status,
     round: room.round,
     maxRounds: room.maxRounds,
+    maxPlayers: room.maxPlayers,
     requiresPassword: Boolean(room.passwordHash),
     players: [...room.players.values()].map((p) => ({
       id: p.id,
