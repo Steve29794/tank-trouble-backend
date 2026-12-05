@@ -69,6 +69,10 @@ export function tickProjectile(room, bullet, now, dt) {
   WEAPONS[bullet.kind]?.tickProjectile?.(room, bullet, now, dt);
 }
 
+export function afterProjectileStep(room, bullet, previousX, previousY) {
+  WEAPONS[bullet.kind]?.afterProjectileStep?.(room, bullet, previousX, previousY);
+}
+
 export function onProjectileRemoved(room, bullet) {
   WEAPONS[bullet.kind]?.onRemove?.(bullet, room);
 }

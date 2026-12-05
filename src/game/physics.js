@@ -1,14 +1,18 @@
 import { GAME } from "../config.js";
 
 export function segmentHitsTank(x1, y1, x2, y2, player, bulletRadius = GAME.projectileRadius) {
+  return segmentHitsCircle(x1, y1, x2, y2, player.x, player.y, GAME.tankRadius + bulletRadius);
+}
+
+export function segmentHitsCircle(x1, y1, x2, y2, x, y, radius) {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const lengthSquared = dx * dx + dy * dy;
   // 整段飞行轨迹到圆心的最近距离，避免炮弹一步跨过坦克而漏判。
   const t = lengthSquared
-    ? Math.max(0, Math.min(1, ((player.x - x1) * dx + (player.y - y1) * dy) / lengthSquared))
+    ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / lengthSquared))
     : 0;
-  return Math.hypot(player.x - (x1 + dx * t), player.y - (y1 + dy * t)) <= GAME.tankRadius + bulletRadius;
+  return Math.hypot(x - (x1 + dx * t), y - (y1 + dy * t)) <= radius;
 }
 
 export function segmentCrossesWall(x1, y1, x2, y2, wall) {

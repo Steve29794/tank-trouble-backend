@@ -1,4 +1,5 @@
 import { GAME } from "../config.js";
+import { tickPickupSpawns } from "./pickups.js";
 
 // The room owns state; this module owns the fixed-step simulation loop.
 export function startGameLoop(room, tick) {
@@ -32,6 +33,8 @@ export function runGameTick(room, deps) {
     }
   }
 
+  const spawnedPickup = tickPickupSpawns(room, dt);
+  if (spawnedPickup) deps.broadcastPickupSpawn(room, spawnedPickup);
   deps.tickTraps(room, dt);
 
   for (const [id, bullet] of room.bullets) {
@@ -60,8 +63,8 @@ export function runGameTick(room, deps) {
       const hitRadius = deps.projectileRadius(bullet);
       if (deps.projectilePositionFree(room, nextX, bullet.y, hitRadius)) bullet.x = nextX;
       else {
-        // 碎片炸弹与地雷共用 shard，碎片首次碰墙就消失。
-        if (bullet.kind === "shard") {
+        // 碎片炸弹与地雷共用 shard，碎片首次碰墙就消失。WIFI弹同理
+        if (bullet.kind === "shard" || bullet.kind === "wifi") {
           room.bullets.delete(id);
           deps.onProjectileRemoved(room, bullet);
           removed = true;
@@ -73,7 +76,7 @@ export function runGameTick(room, deps) {
       const nextY = bullet.y + bullet.vy * stepDt;
       if (deps.projectilePositionFree(room, bullet.x, nextY, hitRadius)) bullet.y = nextY;
       else {
-        if (bullet.kind === "shard") {
+        if (bullet.kind === "shard" || bullet.kind === "wifi") {
           room.bullets.delete(id);
           deps.onProjectileRemoved(room, bullet);
           removed = true;
@@ -83,6 +86,7 @@ export function runGameTick(room, deps) {
         bullet.bounces++;
       }
       bullet.travelled = (bullet.travelled || 0) + Math.hypot(bullet.x - previousX, bullet.y - previousY);
+      if (bullet.wifiGuided) deps.afterProjectileStep(room, bullet, previousX, previousY);
 
       for (const player of room.players.values()) {
         if (!player.alive || (player.id === bullet.ownerId && bullet.travelled < 0.5) || !deps.segmentHitsTank(previousX, previousY, bullet.x, bullet.y, player, hitRadius))

@@ -1,14 +1,15 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
 import * as CANNON from "cannon-es";
 import { floorCells, generateMaze } from "./maze.js";
 import { GAME } from "./config.js";
 import { startGameLoop, stopGameLoop, runGameTick } from "./game/gameLoop.js";
+import { resetPickups, visiblePickupPreview } from "./game/pickups.js";
 import {
-  PICKUP_TYPES,
   fireWeapon,
   pickupWeapon,
   tickProjectile,
+  afterProjectileStep,
   onProjectileRemoved,
   onProjectileHit,
   projectileLimitIgnored,
@@ -98,6 +99,8 @@ export function createRoom(ownerId, ownerName, settings = {}) {
     traps: [],
     lasers: new Map(),
     pickups: [],
+    pickupPreview: null,
+    pickupSpawnElapsed: 0,
     world: null,
     tick: null,
     nextRoundTimer: null,
@@ -177,22 +180,7 @@ function spawnRound(room) {
     }
   }
 
-  const candidates = cells.filter((cell) => used.every((spawn) => Math.hypot(cell.x - spawn.x, cell.y - spawn.y) >= 1.05));
-  for (let i = candidates.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-  }
-  const selected = [];
-  let spacing = 1.25;
-  while (selected.length < PICKUP_TYPES.length) {
-    const candidate = candidates.find((cell) => selected.every((pickup) => Math.hypot(cell.x - pickup.x, cell.y - pickup.y) >= spacing));
-    if (candidate) {
-      selected.push(candidate);
-      candidates.splice(candidates.indexOf(candidate), 1);
-    } else if (spacing > 0.75) spacing = 0.75;
-    else break;
-  }
-  selected.forEach((cell, index) => room.pickups.push({ id: randomUUID(), type: PICKUP_TYPES[index], x: cell.x, y: cell.y }));
+  resetPickups(room);
 }
 
 function killPlayer(room, victim, killerId = null, bulletId = null) {
@@ -233,6 +221,7 @@ function broadcastState(room) {
     laserAims: laserAimStates(room),
     bullets: [...room.bullets.values()],
     pickups: room.pickups,
+    pickupPreview: visiblePickupPreview(room),
     traps: visibleTraps(room),
   });
 }
@@ -248,8 +237,10 @@ function tick(room) {
     projectileRadius,
     segmentHitsTank,
     pickupWeapon,
+    broadcastPickupSpawn: (activeRoom, pickup) => broadcast(activeRoom, { type: "pickup_spawn", pickup }),
     tickTraps: (activeRoom, dt) => tickTraps(activeRoom, dt),
     tickProjectile,
+    afterProjectileStep,
     onProjectileRemoved,
     onProjectileHit: (activeRoom, bullet, victim) => onProjectileHit(activeRoom, bullet, victim, { killPlayer }),
     detonateProjectile,
@@ -260,16 +251,18 @@ function tick(room) {
   });
 }
 
-function startRoom(room) {
+function startRoom(room, singlePlayer = false) {
   if (room.status !== "waiting") return;
-  if ([...room.players.values()].filter((player) => player.socket).length < 2) {
-    broadcast(room, { type: "notice", message: "至少需要两名在线玩家才能开始" });
+  const minimumPlayers = singlePlayer ? 1 : 2;
+  if ([...room.players.values()].filter((player) => player.socket?.readyState === 1).length < minimumPlayers) {
+    broadcast(room, { type: "notice", message: singlePlayer ? "至少需要一名在线玩家才能开始" : "至少需要两名在线玩家才能开始" });
     return;
   }
+  spawnRound(room);
   room.status = "playing";
   room.round = 1;
-  spawnRound(room);
   broadcast(room, { type: "round_start", room: publicRoom(room), maze: room.maze });
+  broadcastState(room);
   startGameLoop(room, tick);
 }
 
@@ -298,6 +291,14 @@ function endRound(room) {
 }
 
 export function handleRoomMessage(room, player, message) {
+  if (message.type === "start" || message.type === "start_solo") {
+    if (room.ownerId !== player.id) {
+      send(player.socket, { type: "notice", message: "只有房主可以开始游戏" });
+      return;
+    }
+    startRoom(room, message.type === "start_solo");
+    return;
+  }
   if (message.type === "input" && player.alive) {
     player.keys = { w: Boolean(message.keys?.w), s: Boolean(message.keys?.s) };
     const aimX = Number(message.aimX);
@@ -315,7 +316,6 @@ export function handleRoomMessage(room, player, message) {
         broadcastLasers: (activeRoom) => broadcastLasers(activeRoom, (message) => broadcast(activeRoom, message)),
       });
   }
-  if (message.type === "start" && room.ownerId === player.id) startRoom(room);
 }
 
 export function attachSocket(room, player, socket) {
@@ -325,7 +325,10 @@ export function attachSocket(room, player, socket) {
   socket.on("message", (raw) => {
     try {
       handleRoomMessage(room, player, JSON.parse(raw.toString()));
-    } catch {}
+    } catch (error) {
+      console.error("Room message failed", { roomId: room.id, playerId: player.id, error });
+      send(socket, { type: "notice", message: "房间操作失败，请查看后端日志后重试" });
+    }
   });
   socket.on("close", () => {
     if (!rooms.has(room.id) || player.socket !== socket) return;
