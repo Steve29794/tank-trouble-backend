@@ -56,6 +56,10 @@ function findTarget(room, bullet) {
   return path;
 }
 
+function angleDifference(from, to) {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
 export function tickProjectile(room, bullet, _now, dt) {
   if (bullet.lockDelay > 1e-9) {
     bullet.lockDelay = Math.max(0, bullet.lockDelay - dt);
@@ -88,7 +92,16 @@ export function tickProjectile(room, bullet, _now, dt) {
   const dx = point.x - bullet.x;
   const dy = point.y - bullet.y;
   const distance = Math.hypot(dx, dy);
-  const scale = distance > 0 ? Math.min(GAME.trackingSpeed / distance, 1 / dt) : 0;
-  bullet.vx = dx * scale;
-  bullet.vy = dy * scale;
+  if (distance === 0) return;
+
+  const desiredAngle = Math.atan2(dy, dx);
+  const currentAngle = Number.isFinite(bullet.vx) && Number.isFinite(bullet.vy) && (bullet.vx || bullet.vy)
+    ? Math.atan2(bullet.vy, bullet.vx)
+    : (bullet.angle ?? desiredAngle);
+  const maxTurn = GAME.trackingTurnRate * dt;
+  const turn = angleDifference(currentAngle, desiredAngle);
+  const nextAngle = currentAngle + Math.sign(turn) * Math.min(Math.abs(turn), maxTurn);
+  const speed = Math.min(GAME.trackingSpeed, distance / dt);
+  bullet.vx = Math.cos(nextAngle) * speed;
+  bullet.vy = Math.sin(nextAngle) * speed;
 }

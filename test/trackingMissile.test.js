@@ -54,7 +54,7 @@ test("after its launch delay, tracking selects and can hit its own tank", () => 
   }
   assert.equal(step(room), null);
   assert.equal(bullet.targetId, owner.id);
-  assert.ok(bullet.vx < 0);
+  assert.ok(bullet.vx > 0, "the missile should still be turning from its launch heading");
   let hit = null;
   for (let tick = 0; tick < 100 && room.bullets.size; tick++) hit = step(room);
   assert.equal(hit, owner.id);
@@ -65,7 +65,15 @@ test("tracking picks the shortest usable route and rechecks every six ticks", ()
   const owner = tank("owner", 0.5, 2.5);
   const enemy = tank("enemy", 1.5, 0.5);
   const room = createRoom([enemy, owner, tank("dead", 0.5, 0.6, false)], maze);
-  const bullet = { kind: "tracking", ownerId: owner.id, x: 0.5, y: 0.5, lockDelay: 0 };
+  const bullet = {
+    kind: "tracking",
+    ownerId: owner.id,
+    x: 0.5,
+    y: 0.5,
+    vx: GAME.trackingSpeed,
+    vy: 0,
+    lockDelay: 0,
+  };
   tickProjectile(room, bullet, 10, dt);
   assert.equal(bullet.targetId, owner.id);
 
@@ -74,9 +82,38 @@ test("tracking picks the shortest usable route and rechecks every six ticks", ()
     tickProjectile(room, bullet, tick * 10000, dt);
     assert.equal(bullet.targetId, owner.id);
   }
+  const previousHeading = Math.atan2(bullet.vy, bullet.vx);
   tickProjectile(room, bullet, 0, dt);
   assert.equal(bullet.targetId, enemy.id);
-  assert.ok(bullet.vx > 0);
+  const nextHeading = Math.atan2(bullet.vy, bullet.vx);
+  const turn = Math.atan2(Math.sin(nextHeading - previousHeading), Math.cos(nextHeading - previousHeading));
+  assert.ok(Math.abs(turn) <= GAME.trackingTurnRate * dt + 1e-10);
+});
+
+test("tracking turns with bounded angular inertia instead of snapping toward the target", () => {
+  const owner = tank("owner", 7.5, 2.5);
+  const target = tank("target", 0.5, 2.5);
+  const room = createRoom([owner, target]);
+  const bullet = {
+    kind: "tracking",
+    ownerId: owner.id,
+    x: 3.5,
+    y: 1.5,
+    vx: 0,
+    vy: GAME.trackingSpeed,
+    lockDelay: 0,
+  };
+  const startingAngle = Math.atan2(bullet.vy, bullet.vx);
+
+  tickProjectile(room, bullet, 0, dt);
+
+  const nextAngle = Math.atan2(bullet.vy, bullet.vx);
+  const turn = Math.atan2(Math.sin(nextAngle - startingAngle), Math.cos(nextAngle - startingAngle));
+  const desiredAngle = Math.atan2(target.y - bullet.y, target.x - bullet.x);
+  assert.ok(Math.abs(turn) > 0);
+  assert.ok(Math.abs(turn) <= GAME.trackingTurnRate * dt + 1e-10);
+  assert.ok(Math.abs(Math.atan2(Math.sin(desiredAngle - nextAngle), Math.cos(desiredAngle - nextAngle))) > 0.1);
+  assert.ok(Math.abs(Math.hypot(bullet.vx, bullet.vy) - GAME.trackingSpeed) < 1e-10);
 });
 
 test("an armed missile follows a real wall opening and hits its target without bouncing", () => {
@@ -89,9 +126,13 @@ test("an armed missile follows a real wall opening and hits its target without b
   const bullet = launch(room, owner);
   bullet.lockDelay = 0;
   const startX = bullet.x;
+  const startHeading = Math.atan2(bullet.vy, bullet.vx);
   step(room);
   assert.equal(bullet.targetId, enemy.id);
-  assert.ok(bullet.x < startX && bullet.y > 0.5);
+  const firstHeading = Math.atan2(bullet.vy, bullet.vx);
+  const firstTurn = Math.atan2(Math.sin(firstHeading - startHeading), Math.cos(firstHeading - startHeading));
+  assert.ok(Math.abs(firstTurn) <= GAME.trackingTurnRate * dt + 1e-10);
+  assert.ok(Math.hypot(bullet.x - startX, bullet.y - 0.5) <= GAME.trackingSpeed * dt + 1e-8);
   let passedOpening = false;
   let hit = null;
   for (let tick = 0; tick < 200 && room.bullets.size; tick++) {

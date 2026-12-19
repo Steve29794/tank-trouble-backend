@@ -34,7 +34,11 @@ function stopGuidance(bullet, owner) {
   if (owner) owner.wifiLocked = false;
 }
 
-export function tickProjectile(room, bullet) {
+function angleDifference(from, to) {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+export function tickProjectile(room, bullet, _now, dt) {
   if (!bullet.wifiGuided) return;
   const owner = room.players.get(bullet.ownerId);
   if (!owner?.alive) return stopGuidance(bullet, owner);
@@ -43,10 +47,16 @@ export function tickProjectile(room, bullet) {
   const dx = owner.aimX - bullet.x;
   const dy = owner.aimY - bullet.y;
   if (Math.hypot(dx, dy) <= radius) return stopGuidance(bullet, owner);
-  const angle = Math.atan2(dy, dx);
-  bullet.aimAngle = angle;
-  bullet.vx = Math.cos(angle) * GAME.wifiSpeed;
-  bullet.vy = Math.sin(angle) * GAME.wifiSpeed;
+  const desiredAngle = Math.atan2(dy, dx);
+  const currentAngle = Number.isFinite(bullet.vx) && Number.isFinite(bullet.vy) && (bullet.vx || bullet.vy)
+    ? Math.atan2(bullet.vy, bullet.vx)
+    : (bullet.angle ?? desiredAngle);
+  const maxTurn = GAME.wifiTurnRate * dt;
+  const turn = angleDifference(currentAngle, desiredAngle);
+  const nextAngle = currentAngle + Math.sign(turn) * Math.min(Math.abs(turn), maxTurn);
+  bullet.aimAngle = nextAngle;
+  bullet.vx = Math.cos(nextAngle) * GAME.wifiSpeed;
+  bullet.vy = Math.sin(nextAngle) * GAME.wifiSpeed;
 }
 
 export function afterProjectileStep(room, bullet, previousX, previousY) {

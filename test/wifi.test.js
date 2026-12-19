@@ -68,8 +68,9 @@ test("WIFI follows the firing tank's pointer, not other tanks or their input", (
   owner.aimX = bullet.x;
   owner.aimY = 4;
   simulate(room);
-  assert.ok(Math.abs(bullet.vx) < 1e-10);
-  assert.equal(bullet.vy, GAME.wifiSpeed);
+  const turn = Math.atan2(bullet.vy, bullet.vx);
+  assert.ok(turn > 0);
+  assert.ok(turn <= GAME.wifiTurnRate * dt + 1e-10);
   assert.equal(JSON.parse(JSON.stringify(bullet)).wifiGuided, true);
 });
 
@@ -81,7 +82,7 @@ test("touching the pointer during a physics step permanently releases guidance a
   simulate(room);
   assert.equal(bullet.wifiGuided, false);
   assert.equal(owner.wifiLocked, false);
-  assert.ok(bullet.x > owner.aimX);
+  assert.ok(Math.abs(bullet.x - owner.aimX) <= physics.projectileRadius(bullet));
   owner.aimX = bullet.x;
   owner.aimY = 4;
   simulate(room);

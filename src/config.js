@@ -14,6 +14,8 @@ export const GAME = {
   pickupMaxCount: 6,
   pickupSpawnInterval: 15,
   pickupPreviewDuration: 1.5,
+  // 开局遮罩单阶段时长；收缩、停留、展开各使用一次此时长（毫秒）。
+  roundRevealPhaseDurationMs: 600,
   // 道具属性
   gatlingCooldown: 0.1,
   gatlingAmount: 15,
@@ -25,10 +27,14 @@ export const GAME = {
   trapThrowTime: 0.36,
   trapVisibleTime: 0.72,
   shardLife: 2.2,
-  wifiSpeed: 1.8,
-  trackingSpeed: 1.7,
+  wifiSpeed: 1.7,
+  // 最大角速度默认 2π rad/s；30 tick/s 下每 tick 最多转 12°。
+  wifiTurnRate: Math.PI * 2,
+  trackingSpeed: 1.6,
   trackingLockDelay: 2,
   trackingSearchInterval: 0.2,
+  // 最大角速度默认 2π rad/s；30 tick/s 下每 tick 最多转 12°。
+  trackingTurnRate: Math.PI * 2,
   laserRange: 20,
   laserPreviewRange: 6,
   laserBounces: 6,

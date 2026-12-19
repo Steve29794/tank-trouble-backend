@@ -25,6 +25,7 @@ import { broadcastLasers } from "./game/weapons/laser.js";
 
 export const rooms = new Map();
 const PLAYER_COLORS = ["#d1a82d", "#4f8edb", "#d65f5f", "#48a878", "#9b70c7", "#df8b3d", "#3aa6a6", "#c65b9f"];
+const MAX_FAKE_PLAYERS = 40;
 
 function nextPlayerColor(room) {
   const used = new Set([...room.players.values()].map((player) => player.color));
@@ -36,6 +37,7 @@ function newPlayer(id, username, color) {
   return {
     id,
     username,
+    isFake: false,
     color,
     socket: null,
     alive: false,
@@ -78,7 +80,8 @@ export function publicRoom(room) {
       kills: p.kills,
       deaths: p.deaths,
       kd: p.deaths ? Number((p.kills / p.deaths).toFixed(2)) : p.kills,
-      connected: Boolean(p.socket),
+      connected: Boolean(p.socket) || Boolean(p.isFake),
+      fake: Boolean(p.isFake),
     })),
   };
 }
@@ -96,6 +99,7 @@ export function createRoom(ownerId, ownerName, settings = {}) {
     maxRounds: Number(settings.maxRounds || 0),
     maze: null,
     players: new Map(),
+    fakePlayerSequence: 0,
     bullets: new Map(),
     traps: [],
     lasers: new Map(),
@@ -164,7 +168,8 @@ function spawnRound(room) {
       y: spawn.y,
       angle: 0,
       keys: {},
-      alive: Boolean(player.socket),
+      alive: Boolean(player.socket || player.isFake),
+      controlsReady: Boolean(player.isFake),
       weapon: "normal",
       weaponAmmo: 0,
       trapAmmo: 0,
@@ -174,7 +179,7 @@ function spawnRound(room) {
       aimX: spawn.x + 1,
       aimY: spawn.y,
     });
-    if (player.alive) {
+    if (player.alive && !player.isFake) {
       player.body = new CANNON.Body({ mass: 1, position: new CANNON.Vec3(player.x, player.y, 0) });
       player.body.linearDamping = 1;
       room.world.addBody(player.body);
@@ -182,6 +187,26 @@ function spawnRound(room) {
   }
 
   resetPickups(room);
+}
+
+// 等待客户端遮罩动画结束
+function roundStartMessage(room) {
+  return {
+    type: "round_start",
+    room: publicRoom(room),
+    maze: room.maze,
+    revealPhaseDurationMs: GAME.roundRevealPhaseDurationMs,
+    spawns: [...room.players.values()].filter((player) => player.alive).map(({ id, x, y }) => ({ id, x, y })),
+  };
+}
+
+function prepareRound(room) {
+  spawnRound(room);
+  room.controlsUnlockAt = Date.now() + GAME.roundRevealPhaseDurationMs * 3;
+  room.players.forEach((player) => {
+    player.keys = {};
+    player.controlsReady = Boolean(player.isFake);
+  });
 }
 
 function killPlayer(room, victim, killerId = null, bulletId = null) {
@@ -259,10 +284,10 @@ function startRoom(room, singlePlayer = false) {
     broadcast(room, { type: "notice", message: singlePlayer ? "至少需要一名在线玩家才能开始" : "至少需要两名在线玩家才能开始" });
     return;
   }
-  spawnRound(room);
+  prepareRound(room);
   room.status = "playing";
   room.round = 1;
-  broadcast(room, { type: "round_start", room: publicRoom(room), maze: room.maze });
+  broadcast(room, roundStartMessage(room));
   broadcastState(room);
   startGameLoop(room, tick);
 }
@@ -286,12 +311,54 @@ function endRound(room) {
     }
     room.status = "playing";
     room.round++;
-    spawnRound(room);
-    broadcast(room, { type: "round_start", room: publicRoom(room), maze: room.maze });
+    prepareRound(room);
+    broadcast(room, roundStartMessage(room));
   }, 2500);
 }
 
 export function handleRoomMessage(room, player, message) {
+  if (message.type === "spawn_fake_player") {
+    if (room.ownerId !== player.id) {
+      send(player.socket, { type: "notice", message: "只有房主可以添加测试玩家" });
+      return;
+    }
+    if (room.status !== "waiting" && room.status !== "playing") {
+      send(player.socket, { type: "notice", message: "当前阶段不能添加测试玩家" });
+      return;
+    }
+    const fakeCount = [...room.players.values()].filter((item) => item.isFake).length;
+    if (fakeCount >= MAX_FAKE_PLAYERS) {
+      send(player.socket, { type: "notice", message: `测试玩家已达到上限（${MAX_FAKE_PLAYERS}）` });
+      return;
+    }
+    room.fakePlayerSequence++;
+    const fakeId = `fake-${room.id}-${room.fakePlayerSequence}`;
+    const fakePlayer = newPlayer(fakeId, `测试玩家 ${room.fakePlayerSequence}`, nextPlayerColor(room));
+    fakePlayer.isFake = true;
+
+    if (room.status === "playing" && room.maze) {
+      const occupied = [...room.players.values()].filter((item) => item.alive);
+      const cell = floorCells(room.maze)
+        .filter((candidate) => occupied.every((item) => Math.hypot(candidate.x - item.x, candidate.y - item.y) >= 1.2))
+        .sort(() => Math.random() - 0.5)[0];
+      if (!cell) {
+        send(player.socket, { type: "notice", message: "地图没有足够空位添加测试玩家" });
+        return;
+      }
+      Object.assign(fakePlayer, {
+        x: cell.x,
+        y: cell.y,
+        alive: true,
+        aimX: cell.x + 1,
+        aimY: cell.y,
+      });
+    }
+
+    room.players.set(fakeId, fakePlayer);
+    broadcast(room, { type: "room_update", room: publicRoom(room) });
+    return;
+  }
+
   if (message.type === "start" || message.type === "start_solo") {
     if (room.ownerId !== player.id) {
       send(player.socket, { type: "notice", message: "只有房主可以开始游戏" });
@@ -300,7 +367,12 @@ export function handleRoomMessage(room, player, message) {
     startRoom(room, message.type === "start_solo");
     return;
   }
+  if (message.type === "round_ready" && room.status === "playing" && player.alive) {
+    player.controlsReady = true;
+    return;
+  }
   if (message.type === "input" && player.alive) {
+    if (!player.controlsReady || Date.now() < (room.controlsUnlockAt || 0)) return;
     player.keys = { w: Boolean(message.keys?.w), s: Boolean(message.keys?.s) };
     const aimX = Number(message.aimX);
     const aimY = Number(message.aimY);
