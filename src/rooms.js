@@ -66,6 +66,7 @@ export function publicRoom(room) {
     status: room.status,
     round: room.round,
     maxRounds: room.maxRounds,
+    mapType: room.mapType,
     maxPlayers: room.maxPlayers,
     requiresPassword: Boolean(room.passwordHash),
     players: [...room.players.values()].map((p) => ({
@@ -88,13 +89,15 @@ export function publicRoom(room) {
 
 export function createRoom(ownerId, ownerName, settings = {}) {
   const id = String(randomInt(100000, 1000000));
+  const mapType = settings.mapType === "large" ? "large" : "small";
   const room = {
     id,
     ownerId,
     ownerName,
     passwordHash: settings.passwordHash,
     status: "waiting",
-    maxPlayers: 8,
+    mapType,
+    maxPlayers: GAME.maps[mapType].maxPlayers,
     round: 0,
     maxRounds: Number(settings.maxRounds || 0),
     maze: null,
@@ -148,7 +151,8 @@ export function destroyRoom(room) {
 }
 
 function spawnRound(room) {
-  room.maze = generateMaze();
+  const map = GAME.maps[room.mapType] || GAME.maps.small;
+  room.maze = generateMaze(map.width, map.height, map.wallRemovalRatio);
   room.world = new CANNON.World({ gravity: new CANNON.Vec3(0, 0, 0) });
   room.bullets.clear();
   room.traps = [];
@@ -327,6 +331,10 @@ export function handleRoomMessage(room, player, message) {
       return;
     }
     const fakeCount = [...room.players.values()].filter((item) => item.isFake).length;
+    if (room.players.size >= room.maxPlayers) {
+      send(player.socket, { type: "notice", message: `房间已满（${room.maxPlayers} 人）` });
+      return;
+    }
     if (fakeCount >= MAX_FAKE_PLAYERS) {
       send(player.socket, { type: "notice", message: `测试玩家已达到上限（${MAX_FAKE_PLAYERS}）` });
       return;

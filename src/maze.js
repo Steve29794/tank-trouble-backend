@@ -4,7 +4,11 @@ import { GAME } from "./config.js";
 const navigationCache = new WeakMap();
 
 // 先用 Prim 保证连通，再拆除部分内部墙形成环路；外围边界始终保留。
-export function generateMaze(width = 11, height = 8, wallRemovalRatio = GAME.mazeWallRemovalRatio) {
+export function generateMaze(
+  width = GAME.maps.small.width,
+  height = GAME.maps.small.height,
+  wallRemovalRatio = GAME.maps.small.wallRemovalRatio,
+) {
   const cells = Array.from({ length: height }, () => Array.from({ length: width }, () => ({ top: true, right: true, bottom: true, left: true, visited: false })));
   const frontier = [];
   const addFrontier = (x, y) => {
@@ -55,7 +59,7 @@ export function generateMaze(width = 11, height = 8, wallRemovalRatio = GAME.maz
       if (y + 1 < height && cells[y][x].bottom) removableWalls.push({ x, y, side: "bottom" });
     }
   }
-  const ratio = Number.isFinite(wallRemovalRatio) ? Math.max(0, Math.min(1, wallRemovalRatio)) : GAME.mazeWallRemovalRatio;
+  const ratio = Number.isFinite(wallRemovalRatio) ? Math.max(0, Math.min(1, wallRemovalRatio)) : GAME.maps.small.wallRemovalRatio;
   const removalCount = Math.round(removableWalls.length * ratio);
   for (let i = 0; i < removalCount; i++) {
     const index = randomInt(i, removableWalls.length);

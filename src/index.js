@@ -39,9 +39,10 @@ app.post("/api/auth/login", async (request, reply) => {
 app.get("/api/auth/me", { preHandler: auth }, async (request) => ({ user: safeUser(findUser(request.user.id)) }));
 app.get("/api/rooms", { preHandler: auth }, async () => [...rooms.values()].filter((room) => room.status === "waiting").map(publicRoom));
 app.post("/api/rooms", { preHandler: auth }, async (request, reply) => {
-  const { password, maxRounds } = request.body || {};
+  const { password, maxRounds, mapType = "small" } = request.body || {};
   if (typeof password !== "string" || password.length < 4 || password.length > 32) return reply.code(400).send({ error: "房间密码需为 4-32 位" });
-  const room = createRoom(request.user.id, request.user.username, { maxRounds, passwordHash: await bcrypt.hash(password, 10) });
+  if (!["small", "large"].includes(mapType)) return reply.code(400).send({ error: "无效的地图类型" });
+  const room = createRoom(request.user.id, request.user.username, { mapType, maxRounds, passwordHash: await bcrypt.hash(password, 10) });
   return { room: publicRoom(room) };
 });
 app.post("/api/rooms/:roomId/join", { preHandler: auth }, async (request, reply) => {

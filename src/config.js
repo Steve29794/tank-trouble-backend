@@ -1,7 +1,22 @@
 // 游戏运行参数集中放在这里，调节手感时不需要在业务代码中到处搜索。
 export const GAME = {
-  // Prim 生成后随机拆除的内部墙比例：0 保留原迷宫，1 拆除全部内部墙。
-  mazeWallRemovalRatio: 0.15,
+  // 两种房间地图尺寸与人数上限；大地图给 20 人预留足够的出生区域。
+  maps: {
+    small: {
+      width: 11,
+      height: 8,
+      maxPlayers: 8,
+      wallRemovalRatio: 0.15,
+      pickups: { initialCount: 3, maxCount: 6, maxPerType: 1, spawnInterval: 15, previewDuration: 1.5 },
+    },
+    large: {
+      width: 21,
+      height: 10,
+      maxPlayers: 20,
+      wallRemovalRatio: 0.25,
+      pickups: { initialCount: 6, maxCount: 12, maxPerType: 2, spawnInterval: 10, previewDuration: 1.5 },
+    },
+  },
   tickRate: 30,
   tankSpeed: 1.4,
   projectileSpeed: 2.0,
@@ -9,11 +24,6 @@ export const GAME = {
   projectileMaxPerPlayer: 5,
   projectileStep: 0.02,
   projectileRadius: 0.045,
-  // 开局拾取物数量、地图上限，以及未满时的补充间隔（秒）。
-  pickupInitialCount: 3,
-  pickupMaxCount: 6,
-  pickupSpawnInterval: 15,
-  pickupPreviewDuration: 1.5,
   // 开局遮罩单阶段时长；收缩、停留、展开各使用一次此时长（毫秒）。
   roundRevealPhaseDurationMs: 600,
   // 道具属性
